@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Podest STM montaż</title>
-<meta name="claude:search" content="Interaktywny model montażowy 3D stalowego podestu ze schodami, balustradami i kratami pomostowymi. Numeracja pozycji wysyłkowych i złożeniowych wg bocad, z numerami krat. Dotknięcie elementu pokazuje pozycję, pozycję wysyłkową, wymiary, masę i śruby montażowe, a kamera obraca się wokół wybranego elementu. Lista pozycji wysyłkowych z wyszukiwarką, plan krat, widok rozstrzelony i podgląd skręcania węzłów, warstwy i izolowanie. Przeglądarka modelu stalowego w stylu viewera BIM/IFC, dopasowana do telefonu.">
+<meta name="claude:search" content="Interaktywny model montażowy 3D stalowego podestu ze schodami, balustradami i kratami pomostowymi. Numeracja pozycji wysyłkowych i złożeniowych wg bocad, z numerami krat. Dotknięcie elementu pokazuje pozycję, pozycję wysyłkową, wymiary, masę i śruby montażowe, a kamera obraca się wokół wybranego elementu. Lista pozycji wysyłkowych z wyszukiwarką, plan krat, rzut z wymiarami osiowymi, widok rozstrzelony i podgląd skręcania węzłów, warstwy i izolowanie. Przeglądarka modelu stalowego w stylu viewera BIM/IFC, dopasowana do telefonu.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -105,6 +105,7 @@ h3{font:600 15px "Space Grotesk",Inter,sans-serif;margin:14px 0 4px;display:flex
   <div id="load">Wczytywanie modelu…</div>
   <canvas id="lab"></canvas>
   <button class="exb" id="bEx" aria-pressed="false" title="Rozsuń pozycje wysyłkowe, żeby zobaczyć elementy i miejsca skręcenia">Rozstrzel</button>
+  <button class="exb" id="bDim" aria-pressed="false" style="top:64px" title="Rzut z góry z wymiarami osiowymi słupów">Wymiary</button>
   <div id="hint" hidden>Dotknij element: pozycja i orbita wokół niego · dotknij 2×: przybliż</div>
   <aside id="side" class="panel" hidden>
    <div class="sh"><div class="hd" style="align-items:center;margin-bottom:8px"><h2 style="font-size:20px">Pozycje wysyłkowe</h2><button class="x" id="sx" aria-label="Zamknij">×</button></div>
@@ -116,7 +117,7 @@ h3{font:600 15px "Space Grotesk",Inter,sans-serif;margin:14px 0 4px;display:flex
    <div id="tgs"></div>
    <h3>Widok</h3>
    <div class="views"><button class="btn" data-v="kraty">Plan krat</button><button class="btn" data-v="iso">Izometria</button><button class="btn" data-v="top">Z góry</button><button class="btn" data-v="front">Od frontu</button><button class="btn" data-v="side">Z boku</button></div>
-   <p class="note">Numeracja pozycji wg bocad (IFC STM_podest_kraty z 30.09.2026). Śruby i kotwy to nasza rekonstrukcja: w IFC z bocada ich nie ma. Kotwy: M16×145 w stopach słupów, M12×120 w stopkach schodów (mechaniczne, sworzniowe).</p>
+   <p class="note">Numeracja pozycji wg bocad (IFC STM_podest_kraty z 30.09.2026). Wymiary: zgrubne, w osiach słupów z modelu, w mm. Śruby i kotwy to nasza rekonstrukcja: w IFC z bocada ich nie ma. Kotwy: M16×145 w stopach słupów, M12×120 w stopkach schodów (mechaniczne, sworzniowe).</p>
   </aside>
   <aside id="card" class="panel" hidden></aside>
  </main>
@@ -138,6 +139,7 @@ const vp=$('#vp'),card=$('#card'),lab=$('#lab'),ctx=lab.getContext('2d');
 let D,parts,R,scene,cam,ctl,steel,grat,lines,ghostS,ghostG,slab,grid,bH,bS,bN,aR,aN,pivot;
 let baseS,baseG,baseL,jl;const ex={k:0,to:0,off:new Map(),mode:null,node:null,nb:[],anim:null},Z0=new THREE.Vector3();
 const BOLTNOTE='Rozmieszczenie i rozmiary śrub w modelu to rekonstrukcja z otworów i styków. Do zamówienia obowiązuje lista z bocada: 618 śrub M12 (×30/35/40/45) i 8 × M16×40.';
+let dimOn=false,dimG=null,DIMT=[];
 let labOnly=null,mode='ew',sel=null,isolate=null,hidden=new Set(),need=true,anim=null,showLab=true;
 const lay={bolts:true,anch:true,slab:true,grid:true,edges:true};ORDER.forEach(c=>lay[c]=true);
 
@@ -277,7 +279,8 @@ function loop(t){requestAnimationFrame(loop);
  if(ctl.update())need=true;
  if(need){need=false;pivot.visible=!!sel;if(sel){pivot.position.copy(ctl.target);pivot.scale.setScalar(cam.position.distanceTo(ctl.target)*.0045)}R.render(scene,cam);labels()}}
 // ---------- etykiety pozycji wysyłkowych
-function labels(){const r=devicePixelRatio,W=lab.width,H=lab.height;ctx.clearRect(0,0,W,H);if(!showLab||!D.inst)return;
+function labels(){const r=devicePixelRatio,W=lab.width,H=lab.height;ctx.clearRect(0,0,W,H);if(!D.inst)return;if(showLab&&!(dimOn&&innerWidth<600))posLabels(r,W,H);dimLabels(r,W,H)}
+function posLabels(r,W,H){
  ctx.font=`600 ${12*r}px "Space Grotesk",Inter,sans-serif`;ctx.textBaseline='middle';const boxes=[],v=new THREE.Vector3();
  const L=Object.values(D.inst).filter(n=>n.ps.some(pvis)&&(!labOnly||labOnly.has(D.ew[n.e].c))).map(n=>{v.copy(n.ctr).add(curOff(n.ps[0])).project(cam);return{n,x:(v.x+1)/2*W,y:(1-v.y)/2*H,z:v.z}}).filter(o=>o.z<1&&o.x>0&&o.x<W&&o.y>0&&o.y<H).sort((a,b)=>a.z-b.z);
  for(const o of L){const t=o.n.e,w=ctx.measureText(t).width+12*r,h=20*r,x=o.x-w/2,y=o.y-h/2;if(boxes.some(b=>x<b[2]&&x+w>b[0]&&y<b[3]&&y+h>b[1]))continue;boxes.push([x,y,x+w,y+h]);
@@ -360,6 +363,38 @@ card.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)retur
  if(a==='unhide'){hidden.clear();applyVis();showCard()}
  if(a==='iso'){if(isolate)isolate=null;else{const ps=sel.t==='part'?D.inst[sel.p.e+'#'+sel.p.i].ps:sel.ps;isolate=new Set(ps.map(p=>p.ix))}applyVis();showCard();zoomTo(isolate?selBox():allBox())}});
 function selectEW(e){const ns=Object.values(D.inst).filter(n=>n.e===e);const ps=ns.flatMap(n=>n.ps);sel={t:'ew',e,ps,n:ns.length===1?ns[0]:null};paint();showCard();zoomTo(selBox());closeSide()}
+// ---------- wymiary osiowe (zgrubne, z osi słupów w modelu)
+function buildDims(){const cols=Object.values(D.inst).filter(n=>D.ew[n.e].c==='slup').map(n=>(n.ps.find(p=>p.p===n.e)||n.ps[0]).ctr);
+ const uniq=a=>{const r=[];a.sort((x,y)=>x-y).forEach(v=>{if(!r.length||v-r[r.length-1]>30)r.push(v)});return r.map(v=>Math.round(v))};
+ const xs=uniq(cols.map(c=>c.x+D.center[0])),ys=uniq(cols.map(c=>c.y+D.center[1])),cx=D.center[0],cy=D.center[1];
+ const deck=new THREE.Box3();parts.forEach(p=>{if(p.cat==='belka'||p.cat==='krata')deck.union(new THREE.Box3(new THREE.Vector3(p.bb[0],p.bb[1],p.bb[2]),new THREE.Vector3(p.bb[3],p.bb[4],p.bb[5])))});
+ const x0=deck.min.x,x1=deck.max.x,y0=deck.min.y,y1=deck.max.y,top=Math.round(Math.max(...parts.filter(p=>p.cat==='belka'&&p.p===p.e).map(p=>p.bb[5]))/10)*10,L=[],A=[];DIMT=[];
+ const seg=(a,b,arr=L)=>arr.push(a.x,a.y,a.z,b.x,b.y,b.z),V=(x,y,z=0)=>new THREE.Vector3(x,y,z);
+ const tick=(P,dx,dy)=>{seg(V(P.x-(dx+dy)*70,P.y-(dy-dx)*70),V(P.x+(dx+dy)*70,P.y+(dy-dx)*70))};
+ const chain=(pts,fixed,horiz,label)=>{const P=v=>horiz?V(v,fixed):V(fixed,v);seg(P(pts[0]),P(pts[pts.length-1]));
+  pts.forEach(v=>tick(P(v),horiz?1:0,horiz?0:1));
+  for(let i=0;i+1<pts.length;i++)DIMT.push({a:P(pts[i]),b:P(pts[i+1]),k:i,t:label?label:nf(Math.round(pts[i+1]-pts[i]),0)})};
+ // osie słupów (linie kreska-kropka) i łańcuchy wymiarów
+ xs.forEach(x=>seg(V(x-cx,y0-1500),V(x-cx,y1+300),A));ys.forEach(y=>seg(V(x0-300,y-cy),V(x1+1500,y-cy),A));
+ chain(xs.map(x=>x-cx),y0-900,true);chain([x0,x1],y0-1400,true,nf(Math.round(x1-x0),0)+' (całość)');
+ chain(ys.map(y=>y-cy),x1+900,false);chain([y0,y1],x1+1400,false,nf(Math.round(y1-y0),0)+' (całość)');
+ seg(V(x0,y0-1400),V(x0,y0-80));seg(V(x1,y0-1400),V(x1,y0-80));seg(V(x1+80,y0),V(x1+1400,y0));seg(V(x1+80,y1),V(x1+1400,y1));
+ DIMT.push({a:V(x0+1400,y1+700),b:V(x0+1400,y1+700),t:'góra belek +'+nf(top/1000,3),pt:1});
+ const gL=new THREE.BufferGeometry();gL.setAttribute('position',new THREE.Float32BufferAttribute(L,3));
+ const gA=new THREE.BufferGeometry();gA.setAttribute('position',new THREE.Float32BufferAttribute(A,3));
+ const mL=new THREE.LineBasicMaterial({color:0x0b1020,depthTest:false,transparent:true,opacity:.9});
+ const mA=new THREE.LineDashedMaterial({color:0xe4002b,dashSize:260,gapSize:90,depthTest:false,transparent:true,opacity:.7});
+ const lA=new THREE.LineSegments(gA,mA);lA.computeLineDistances();
+ dimG=new THREE.Group();dimG.add(new THREE.LineSegments(gL,mL),lA);dimG.children.forEach(o=>o.renderOrder=8);dimG.visible=false;scene.add(dimG);
+ dimG.userData.box=new THREE.Box3(V(x0-1600,y0-1700),V(x1+1800,y1+1100,top))}
+function setDim(on){dimOn=on;dimG.visible=on;$('#bDim').setAttribute('aria-pressed',String(on));if(on){const b=dimG.userData.box,c=b.getCenter(new THREE.Vector3()),sz=b.getSize(new THREE.Vector3()),f=THREE.MathUtils.degToRad(cam.fov)/2,por=cam.aspect<.8,vert=por?sz.x:sz.y,hor=por?sz.y:sz.x,d=Math.max(vert/2/Math.tan(f),hor/2/(Math.tan(f)*cam.aspect))*1.06+sz.z;fly(c,c.clone().addScaledVector(vdir('top'),d))}need=true}
+$('#bDim').onclick=()=>setDim(!dimOn);
+function dimLabels(r,W,H){if(!dimOn)return;const v=new THREE.Vector3(),w=new THREE.Vector3();ctx.font=`600 ${(innerWidth<600?11:12.5)*r}px Inter,system-ui,sans-serif`;ctx.textBaseline='middle';ctx.textAlign='center';
+ for(const d of DIMT){v.copy(d.a).add(d.b).multiplyScalar(.5).project(cam);if(v.z>1)continue;const x=(v.x+1)/2*W,y=(1-v.y)/2*H;
+  let ang=0,sl=1e9;if(!d.pt){v.copy(d.a).project(cam);w.copy(d.b).project(cam);const ddx=(w.x-v.x)*W/2,ddy=-(w.y-v.y)*H/2;sl=Math.hypot(ddx,ddy);ang=Math.atan2(ddy,ddx);if(ang>Math.PI/2)ang-=Math.PI;if(ang<-Math.PI/2)ang+=Math.PI}
+  const tw=ctx.measureText(d.t).width+10*r,th=18*r,crowd=!d.pt&&tw>sl*.92;ctx.save();ctx.translate(x,y);ctx.rotate(ang);if(!d.pt)ctx.translate(0,crowd&&d.k%2?th*.85:-th*.75-(crowd?th*.15:0));
+  ctx.fillStyle='rgba(255,255,255,.92)';ctx.fillRect(-tw/2,-th/2,tw,th);ctx.fillStyle='#0b1020';ctx.fillText(d.t,0,.5*r);ctx.restore()}
+ ctx.textAlign='start'}
 // ---------- widok rozstrzelony
 const OZ={slup:0,belka:700,stezenie:700,schody:0,balustrada:2900,kraweznik:2300,blacha:1300,krata:1900};
 function offAll(){const m=new Map(),c0=D.box0.getCenter(new THREE.Vector3());
@@ -412,7 +447,7 @@ function hideHint(){const h=$('#hint');h.style.opacity=0;setTimeout(()=>h.hidden
 // ---------- start
 (async()=>{try{D=await load()}catch(err){$('#load').textContent='Nie udało się wczytać modelu ('+err.message+').';return}
  try{const s=JSON.parse(localStorage.getItem('stm-lay')||'null');if(s){Object.assign(lay,s.lay);showLab=!!s.showLab}}catch(_){}
- init();build();bindPick();$('#load').remove();
+ init();build();buildDims();bindPick();$('#load').remove();
  const nEW=Object.values(D.ew).reduce((a,e)=>a+e.q,0);$('#sum').textContent=`numeracja bocad · ${Object.keys(D.ew).length} poz. wysyłkowych (${nEW} szt.) · ${parts.length} części`;
  listHtml('');layHtml();
  const b=allBox(),c=b.getCenter(new THREE.Vector3());ctl.target.copy(c);cam.position.copy(c.clone().addScaledVector(vdir('iso'),fitDist(b)*(cam.aspect<.8?.86:1)));ctl.update();

@@ -5,6 +5,7 @@ Wszystko jest w jednym pliku `index.html` (dane modelu w środku). Wystarczy go 
 
 - Geometria i numery pozycji wysyłkowych: IFC z bocada (`STM_podest_kraty.ifc`, 30.09.2026).
 - Dotknięcie elementu: pozycja wysyłkowa, masa, śruby do montażu, kotwy.
+- **Wymiary**: rzut z góry z zgrubnymi wymiarami osiowymi słupów (mm) i górą belek.
 - **Rozstrzel**: rozsuwa pozycje wysyłkowe warstwami; **Jak się skręca**: pokazuje pozycję i elementy do niej przykręcone.
 - Rozmieszczenie i rozmiary śrub w modelu to rekonstrukcja – do zamówienia obowiązuje lista śrub z bocada.
 
